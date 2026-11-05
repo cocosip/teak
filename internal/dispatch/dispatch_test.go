@@ -66,6 +66,8 @@ func (s *fakeSource) notifyDuringNextScan(notify func()) {
 	s.mu.Unlock()
 }
 
+const readersBatch = 4
+
 func testConfig() Config {
 	return Config{
 		PrefetchCapacity:  2,
@@ -597,6 +599,64 @@ func TestBackpressureCountedOncePerBlockedRead(t *testing.T) {
 		}
 		if stats := dispatcher.Snapshot(); stats.Backpressure != 1 {
 			t.Fatalf("backpressure events after wake = %d, want still 1", stats.Backpressure)
+		}
+	})
+}
+
+func TestCloseWakesEveryBlockedReader(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dispatcher := newTestDispatcher(t, &fakeSource{}, testConfig())
+		const readers = 4
+		results := make(chan error, readers)
+		for range readers {
+			go func() {
+				_, err := dispatcher.Read(t.Context(), 1)
+				results <- err
+			}()
+		}
+		synctest.Wait()
+		dispatcher.Close()
+		synctest.Wait()
+		for range readers {
+			if err := <-results; !errors.Is(err, ErrClosed) {
+				t.Fatalf("blocked read after close = %v", err)
+			}
+		}
+	})
+}
+
+func TestEveryBlockedReaderWakesForFreshBatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		config := testConfig()
+		config.PrefetchCapacity = readersBatch
+		config.MaxInFlight = readersBatch
+		source := &fakeSource{}
+		dispatcher := newTestDispatcher(t, source, config)
+		results := make(chan uint64, readersBatch)
+		for range readersBatch {
+			go func() {
+				deliveries, err := dispatcher.Read(t.Context(), 1)
+				if err != nil {
+					results <- 0
+					return
+				}
+				results <- deliveries[0].Record.Seq
+			}()
+		}
+		synctest.Wait()
+		for seq := uint64(1); seq <= readersBatch; seq++ {
+			source.add(seq)
+		}
+		dispatcher.Notify()
+		synctest.Wait()
+		served := make(map[uint64]bool, readersBatch)
+		for range readersBatch {
+			served[<-results] = true
+		}
+		for seq := uint64(1); seq <= readersBatch; seq++ {
+			if !served[seq] {
+				t.Fatalf("blocked reader not served record %d: %v", seq, served)
+			}
 		}
 	})
 }

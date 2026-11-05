@@ -178,9 +178,12 @@ correctness defects in the core paths and fixed three secondary findings:
   blocked behind storage reclamation. A dedicated GC lock still serializes passes and lets `Close`
   wait for an in-flight pass before closing Badger, preserving the no-close-under-live-GC guarantee
   the factory-lock approach provided.
-- [x] `Requeue` preserves the original record creation time instead of stamping the requeue moment,
-  so `Stats` oldest-pending age reflects true backlog age across a dead-letter round trip. The now
-  unused requeue timestamp was removed from the internal store API.
+- [x] `Requeue` preserves the original record creation time instead of stamping the requeue moment, so
+  the record's own age stays accurate across a dead-letter round trip. The now unused requeue
+  timestamp was removed from the internal store API. (M10 correction: `Stats` reports the
+  lowest-sequence pending record as oldest, and a requeued record receives the highest sequence, so
+  its preserved creation time only shows up in `OldestPendingAge` once every lower sequence has
+  drained. The value is otherwise a sequence-order backlog age, not a global minimum-by-time.)
 
 Verification: build, vet, the full suite, the race suite, and the pinned lint gate pass on the Windows
 review machine.
@@ -202,6 +205,27 @@ The single-job CI workflow was rebuilt following the `go-oceanbase` reference la
 
 Verification: actionlint passes on all three workflows; gofmt and `go mod tidy -diff` are clean on
 the committed LF content; build, vet, lint, and the race suite pass on the Windows review machine.
+
+### M10: 2026-11-05 walkthrough fixes
+
+A full-code walkthrough found one liveness defect in the delivery scheduler and two documentation
+inaccuracies:
+
+- [x] The dispatcher wakeup signal was a single-slot buffered channel, so one
+  notification woke only one blocked reader. With several consumers parked on an
+  empty queue, `Log.Close`/`Factory.Close` woke one reader and then blocked
+  forever waiting for the rest to drain, and a single `Notify` after a batch
+  write served one reader while the others stayed asleep. The signal is now a
+  close-and-replace broadcast channel captured under the scheduler lock, and
+  `fillFresh` broadcasts when it enqueues fresh records so every parked reader
+  re-checks the lanes. Regression tests cover multi-reader close and batch wake.
+- [x] The README verification command still pinned `golangci-lint` v2.13.1 while CI and the rest of the
+  README use v2.14.0; the command now matches v2.14.0.
+- [x] Corrected the M8 `OldestPendingAge` explanation above to match how `Counts` selects the oldest
+  pending record.
+
+Verification: build, vet, the full suite, the race suite, and the pinned lint
+gate (v2.14.0, 0 issues) pass on the review machine.
 
 ## 5. Progress Rules
 

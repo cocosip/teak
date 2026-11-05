@@ -109,8 +109,11 @@ type Dispatcher struct {
 	inFlight    map[Receipt]flight
 	states      map[uint64]state
 	preferRetry bool
-	signal      chan struct{}
-	stats       Stats
+	// signal is closed and replaced on every notify so that every blocked
+	// reader wakes, not just one. A buffered single-slot channel would wake a
+	// single waiter per notify and leave the rest parked (including at Close).
+	signal chan struct{}
+	stats  Stats
 	// expireAt is a lower bound on the earliest in-flight deadline. Deadlines
 	// only move later (Extend) or disappear (completion), so a now before
 	// expireAt proves no lease is due and skips the in-flight sweep.
@@ -135,7 +138,7 @@ func New(source Source, config Config) (*Dispatcher, error) {
 		retries:    make(retryHeap, 0),
 		inFlight:   make(map[Receipt]flight),
 		states:     make(map[uint64]state),
-		signal:     make(chan struct{}, 1),
+		signal:     make(chan struct{}),
 		now:        time.Now,
 		newReceipt: randomReceipt,
 	}, nil
@@ -186,6 +189,9 @@ func (d *Dispatcher) Read(ctx context.Context, count int) ([]Delivery, error) {
 		if len(d.inFlight) >= d.config.MaxInFlight || len(d.fresh) >= d.config.PrefetchCapacity {
 			d.stats.Backpressure++
 		}
+		// Capture the current wakeup channel under the lock so a notify that
+		// races between the unlock and the wait still wakes this reader.
+		wake := d.signal
 		d.mu.Unlock()
 
 		progress, err := d.fillFresh()
@@ -195,7 +201,7 @@ func (d *Dispatcher) Read(ctx context.Context, count int) ([]Delivery, error) {
 		if progress {
 			continue
 		}
-		if err := d.wait(ctx, wakeAt); err != nil {
+		if err := d.wait(ctx, wakeAt, wake); err != nil {
 			return nil, err
 		}
 	}
@@ -361,6 +367,7 @@ func (d *Dispatcher) fillFresh() (bool, error) {
 		d.scanEmpty = false
 	}
 	progress := false
+	added := false
 	for _, record := range records {
 		if record.Seq < d.cursor {
 			continue
@@ -377,6 +384,14 @@ func (d *Dispatcher) fillFresh() (bool, error) {
 		}
 		d.states[record.Seq] = stateFresh
 		d.fresh = append(d.fresh, &queuedRecord{record: record, attempt: 1})
+		added = true
+	}
+	// Another reader may have parked between its take attempt and its wait; it
+	// captured the current signal channel before this fill could enqueue work.
+	// Broadcast so it re-checks the fresh lane instead of sleeping on records
+	// that are already available.
+	if added {
+		d.notifyLocked()
 	}
 	return progress, nil
 }
@@ -563,12 +578,12 @@ func (d *Dispatcher) nextWakeLocked() time.Time {
 	return wake
 }
 
-func (d *Dispatcher) wait(ctx context.Context, wakeAt time.Time) error {
+func (d *Dispatcher) wait(ctx context.Context, wakeAt time.Time, signal <-chan struct{}) error {
 	if wakeAt.IsZero() {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-d.signal:
+		case <-signal:
 			return nil
 		}
 	}
@@ -581,18 +596,18 @@ func (d *Dispatcher) wait(ctx context.Context, wakeAt time.Time) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-d.signal:
+	case <-signal:
 		return nil
 	case <-timer.C:
 		return nil
 	}
 }
 
+// notifyLocked broadcasts a state change by closing the current wakeup channel
+// and installing a fresh one, waking every blocked reader rather than one.
 func (d *Dispatcher) notifyLocked() {
-	select {
-	case d.signal <- struct{}{}:
-	default:
-	}
+	close(d.signal)
+	d.signal = make(chan struct{})
 }
 
 func randomReceipt() (Receipt, error) {
