@@ -661,6 +661,25 @@ func TestEveryBlockedReaderWakesForFreshBatch(t *testing.T) {
 	})
 }
 
+func TestNextWakeIgnoresRetryThatIsAlreadyDue(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	future := now.Add(time.Minute)
+	dispatcher := &Dispatcher{
+		config:  Config{PrefetchCapacity: 2, MaxInFlight: 1, VisibilityTimeout: time.Minute},
+		retries: retryHeap{&queuedRecord{readyAt: future}},
+	}
+	if wake := dispatcher.nextWakeLocked(now); !wake.Equal(future) {
+		t.Fatalf("future retry wake = %v, want %v", wake, future)
+	}
+	// A due retry that cannot be delivered is waiting for a free in-flight slot,
+	// and every capacity change notifies. Reporting its past deadline would make
+	// the blocked reader retry immediately and spin on a full in-flight table.
+	dispatcher.retries[0].readyAt = now.Add(-time.Second)
+	if wake := dispatcher.nextWakeLocked(now); !wake.IsZero() {
+		t.Fatalf("due retry wake = %v, want no timer", wake)
+	}
+}
+
 func TestSnapshotReapsExpiredLeases(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		source := &fakeSource{}

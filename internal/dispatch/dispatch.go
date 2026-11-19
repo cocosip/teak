@@ -182,7 +182,7 @@ func (d *Dispatcher) Read(ctx context.Context, count int) ([]Delivery, error) {
 			d.mu.Unlock()
 			return deliveries, nil
 		}
-		wakeAt := d.nextWakeLocked()
+		wakeAt := d.nextWakeLocked(now)
 		// Count at most once per wait cycle: full in-flight slots or a full
 		// prefetch buffer both mean capacity, not absence of records, is why
 		// nothing could be delivered.
@@ -565,9 +565,13 @@ func (d *Dispatcher) retryDelay(attempt uint32) time.Duration {
 	return delay
 }
 
-func (d *Dispatcher) nextWakeLocked() time.Time {
+// nextWakeLocked returns the earliest future deadline this reader must wake
+// for. A retry whose ready time has already passed is waiting for a free
+// in-flight slot, not for the clock, and every capacity change notifies, so
+// such a reader parks on the signal instead of looping on a past deadline.
+func (d *Dispatcher) nextWakeLocked(now time.Time) time.Time {
 	var wake time.Time
-	if len(d.retries) > 0 {
+	if len(d.retries) > 0 && d.retries[0].readyAt.After(now) {
 		wake = d.retries[0].readyAt
 	}
 	for _, current := range d.inFlight {
