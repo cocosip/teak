@@ -1,6 +1,6 @@
 # Development Status
 
-Last reviewed against the repository on 2026-11-19 after the M11 full-code walkthrough pass.
+Last reviewed against the repository on 2026-11-19 after the M11 walkthrough and M12 CI alignment.
 
 This document records implemented behavior, known redesign work, and the order of development. A
 checked item means the behavior exists in code and has relevant tests; design approval alone does not
@@ -193,8 +193,8 @@ review machine.
 The single-job CI workflow was rebuilt following the `go-oceanbase` reference layout:
 
 - [x] CI gained least-privilege `permissions`, superseded-run cancellation through `concurrency`,
-  per-job timeouts, named matrix jobs, dependency download/verify steps, and a pinned `1.26.x`
-  toolchain with `GOTOOLCHAIN=local`.
+  per-job timeouts, named matrix jobs, dependency download/verify steps, and a pinned toolchain with
+  `GOTOOLCHAIN=local`.
 - [x] The lint job now uses the official `golangci-lint-action` at the pinned v2.14.0 instead of a
   `go run` invocation, and adds gofmt, `go mod tidy -diff`, and actionlint checks on Linux.
 - [x] The test job uploads an atomic coverage profile as an artifact; a new benchmark job runs the
@@ -265,6 +265,16 @@ defect plus dead code:
 Verification: build, vet, the full suite, the race suite, the pinned lint gate (v2.14.0, 0 issues),
 `gofmt -l`, and `go mod tidy -diff` pass on the review machine; every tracked file is LF in the working
 tree.
+
+### M12: 2026-11-19 CI toolchain alignment
+
+- [x] The test, lint, and benchmark matrices, CodeQL, and the release job now install Go `1.27.x`. The
+  pinned golangci-lint release (v2.14.0) is built with Go 1.27, so a 1.26.x runner toolchain left the
+  lint gate unsupported. `GOTOOLCHAIN: local` still pins every job to the installed toolchain.
+- [x] `go.mod` stays at `go 1.26.0`. The `go` directive fixes the language version Teak is compiled
+  with, so a newer runner toolchain changes no behavior, and consumers still need only Go 1.26.
+
+Verification: actionlint passes on all three workflows; the local suite is green on Go 1.27.4.
 
 ## 5. Progress Rules
 
