@@ -83,9 +83,9 @@ A decode error returns `*typed.DecodeError` containing every raw delivery from t
 ## Errors
 
 Use `errors.Is` with the exported sentinels, including `ErrClosed`, `ErrInvalidOptions`,
-`ErrInvalidName`, `ErrInvalidDelivery`, `ErrInvalidDeadLetter`, `ErrStaleDelivery`, `ErrNotFound`,
-`ErrBatchTooLarge`, `ErrSequenceExhausted`, and `ErrCorruptStorage`. Context cancellation errors are
-returned unchanged.
+`ErrInvalidName`, `ErrInvalidCount`, `ErrInvalidDelivery`, `ErrInvalidDeadLetter`, `ErrStaleDelivery`,
+`ErrInvalidExtension`, `ErrNotFound`, `ErrBatchTooLarge`, `ErrSequenceExhausted`, and
+`ErrCorruptStorage`. Context cancellation errors are returned unchanged.
 
 ## Statistics
 

@@ -1,6 +1,6 @@
 # Development Status
 
-Last reviewed against the repository on 2026-09-29 after the full-code walkthrough pass.
+Last reviewed against the repository on 2026-11-19 after the M11 full-code walkthrough pass.
 
 This document records implemented behavior, known redesign work, and the order of development. A
 checked item means the behavior exists in code and has relevant tests; design approval alone does not
@@ -226,6 +226,45 @@ inaccuracies:
 
 Verification: build, vet, the full suite, the race suite, and the pinned lint
 gate (v2.14.0, 0 issues) pass on the review machine.
+
+### M11: 2026-11-19 full-repository pass
+
+A repository-wide pass for broken, inconsistent, inefficient, and unused content found one liveness
+defect plus dead code:
+
+- [x] A blocked reader spun instead of parking when a retry became due while the in-flight table was
+  full: `nextWakeLocked` returned the retry's already-passed ready time, so the wait returned
+  immediately and the read loop re-checked a state that could not change. A passed ready time is not a
+  wakeup condition — capacity changes (`Commit`, `Retry`, `DeadLetter`, expiry, close) always notify —
+  so the reader now parks on the signal. Regression test:
+  `TestNextWakeIgnoresRetryThatIsAlreadyDue`.
+- [x] `normalizeLogConfig` duplicated `mergeLogConfig` field by field; `New` now merges the default log
+  with `DefaultLogConfig()` and the duplicate is deleted.
+- [x] `logStream.close` could never return an error, so its error result and the factory's dead
+  close-error branch are gone.
+- [x] `queuedRecord.index` was written by every retry-heap operation and never read; the unused
+  `container/heap` index bookkeeping is deleted.
+- [x] `Stats.DuplicateAttempts` could only ever report zero: the fresh cursor advances monotonically, so
+  a tracked sequence can never be scanned again. The permanently-zero field, its increment, and its
+  documentation are removed; the defensive "already tracked" lane check stays because it is what keeps
+  one sequence out of two lanes. Removing the public field is source-incompatible and approved: Teak has
+  no external consumer at v0.1.
+- [x] `Counts` compared prefixes by address (`target.count == &counts.Pending`) and closed its iterators
+  by hand on each error path; it now counts the pending and dead-letter prefixes explicitly and defers
+  both closes.
+- [x] Corrected three documents: log close waits for its in-flight operations, not "its goroutines"; the
+  in-flight table is keyed by receipt with a separate sequence-to-lane index; `docs/api.md` lists every
+  exported sentinel including `ErrInvalidCount` and `ErrInvalidExtension`.
+- [x] Added `.gitattributes` with `* text=auto eol=lf` and normalized the working tree. A local
+  `core.autocrlf=true` checkout had left part of the tree as CRLF, which overrides nothing in the
+  repository but made `gofmt -l` report files whose committed content was already LF.
+- [x] The release workflow pins `GOTOOLCHAIN: local` like the CI and CodeQL workflows.
+- [x] README no longer duplicates the benchmark baseline table that `docs/benchmarks.md` owns, so those
+  numbers have a single maintainer.
+
+Verification: build, vet, the full suite, the race suite, the pinned lint gate (v2.14.0, 0 issues),
+`gofmt -l`, and `go mod tidy -diff` pass on the review machine; every tracked file is LF in the working
+tree.
 
 ## 5. Progress Rules
 

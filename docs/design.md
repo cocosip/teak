@@ -86,7 +86,8 @@ Each stream owns one dispatcher with three bounded structures:
 
 1. a fresh-record lane filled by incremental Badger scans and local write notifications;
 2. a retry lane ordered by next-attempt time;
-3. an in-flight table keyed by sequence and opaque receipt.
+3. an in-flight table keyed by opaque receipt, plus a sequence-to-lane index so one record can never
+   occupy two lanes and no sequence is queued twice.
 
 Scans use short-lived read transactions and copy envelopes before closing the transaction. The
 dispatcher never waits on a full channel while retaining a Badger iterator. Reaching the current tail
@@ -225,7 +226,7 @@ A recovered panic guards one pass only; later passes still run.
 
 ## 10. Lifecycle
 
-`Close` rejects new operations, cancels the dispatcher, waits for its goroutines, and leaves every
+`Close` rejects new operations, wakes blocked readers, waits for active operations, and leaves every
 uncommitted record in Badger. A closed named log remains the factory's cached terminal handle; reopening
 the durable stream requires a new factory. The factory closes streams and waits for any in-flight
 value-log GC pass before closing the shared database.
@@ -243,8 +244,7 @@ GC, but GC failures affect disk usage only and never change queue state.
 ## 12. Observability
 
 Stats include durable tail, pending, ready, in-flight, retry, and dead-letter counts; operation
-counters; lease expirations; duplicate deliveries; oldest pending age and sequence; backpressure; and
-storage errors. Counts iterate the durable prefixes as keys only, fetch the oldest pending value on
+counters; lease expirations; oldest pending age and sequence; backpressure; and storage errors. Counts iterate the durable prefixes as keys only, fetch the oldest pending value on
 demand, and reap expired leases before reporting, so polling `Stats` costs one key iteration over
 pending and dead-letter records per call and never blocks a concurrent append. Logs include
 operation, stream, and sequence but never payload data.

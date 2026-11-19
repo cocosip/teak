@@ -291,8 +291,8 @@ must tolerate duplicate business effects.
 ## Observability And Maintenance
 
 `Log.Stats` reports durable tail, pending and dead-letter counts, process-local ready/retry/in-flight
-counts, oldest pending age, writes, deliveries, commits, retries, lease expirations, duplicate scan
-attempts, backpressure, and storage errors.
+counts, oldest pending age, writes, deliveries, commits, retries, lease expirations, backpressure, and
+storage errors.
 
 `Factory.Stats` reports value-log GC runs, rewrites, no-op passes, failures, and recovered maintenance
 panics. Maintenance affects disk reclamation only; it is never part of acknowledgement correctness.
@@ -327,24 +327,13 @@ go test -count=1 -run '^$' -bench . -benchmem -benchtime=10x ./...
 ```
 
 Current short baseline for the root-package scenarios, measured on 2026-09-24 with Windows amd64,
-Intel Core i5-9400, Go 1.27.1, and Badger v4.9.6:
-
-| Benchmark | Operation | ns/op | B/op | allocs/op |
-|---|---|---:|---:|---:|
-| `DurableWrite` | One synchronous durable write | 21,300 | 2,037 | 53 |
-| `DurableWriteSizes/Payload=4096B` | One durable write of a 4 KiB payload | 18,080 | 11,343 | 53 |
-| `AtomicBatchWrite100` | One atomic batch of 100 records | 171,200 | 66,350 | 1,658 |
-| `ConcurrentStreams` | One synchronous write across eight streams | 6,580 | 2,195 | 57 |
-| `DeliveryFanOut` | One concurrent read and commit | 25,910 | 11,831 | 60 |
-| `OutOfOrderCommit32` | Write, read, and reverse-order commit of 32 records | 197,180 | 179,725 | 1,576 |
-| `ConsumeBatch100` | One read and commit of a 100-record batch | 7,530 | 10,747 | 36 |
-| `RetryCycle` | One read and scheduled retry (no storage write) | 469,080 | 9,810 | 17 |
-| `Stats` | One stats read over a 10,000-record backlog | 1,073,910 | 1,451 | 29 |
+Intel Core i5-9400, Go 1.27.1, and Badger v4.9.6, is maintained in
+[docs/benchmarks.md](docs/benchmarks.md) together with the typed and internal micro-benchmarks and the
+measured effects of the hot-path fixes. It is not duplicated here so the numbers have one owner.
 
 This `10x` run is a smoke baseline, not a throughput SLA. `SyncWrites=true` is enabled. Compare results
 only on the same host, filesystem, power policy, Go version, Badger version, payload size, and benchmark
-duration. See [docs/benchmarks.md](docs/benchmarks.md) for the maintained baseline notes, the typed
-and internal micro-benchmarks, and the measured effects of the 2026-09-24 hot-path fixes.
+duration.
 
 ## Verification
 

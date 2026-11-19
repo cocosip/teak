@@ -79,7 +79,8 @@ but must not delete, acknowledge, or skip persistent records.
 
 - Only one process may open a database directory.
 - A factory owns the shared Badger instance and its named streams.
-- Closing a stream stops new operations and waits for its goroutines without deleting pending data.
+- Closing a stream stops new operations and waits for its in-flight operations without deleting pending
+  data.
 - Closing the factory closes all streams before closing Badger.
 - Reopening reconstructs pending work from stored records, not from an optimistic scan cursor.
 
