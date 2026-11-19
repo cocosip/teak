@@ -36,10 +36,12 @@ Thumbs.db
 *.tmp
 *.temp
 
+# Local assistant and tool state; never part of the repository
 .claude/
 .cache/
 docs/superpowers/
 .superpowers/
 .kilo/
+
 # CI benchmark artifact
 benchmark-results.txt

@@ -1,0 +1,9 @@
+# Text is stored with LF in the repository and checked out with LF on every
+# platform, so gofmt, tests, and CI see identical bytes on Windows and Linux.
+# This overrides a local core.autocrlf=true, which otherwise rewrites the
+# working tree to CRLF and makes `gofmt -l` report every checked-out file.
+* text=auto eol=lf
+
+# Build and test artifacts are binary and must never be normalized.
+*.exe binary
+*.test binary
