@@ -41,7 +41,7 @@ var _ Factory = (*factory)(nil)
 
 // New opens a Teak factory using durable synchronous storage.
 func New(options Options) (Factory, error) {
-	options.DefaultLog = normalizeLogConfig(options.DefaultLog)
+	options.DefaultLog = mergeLogConfig(options.DefaultLog, DefaultLogConfig())
 	options.Logs = cloneLogConfigs(options.Logs)
 	if options.ValueLogGCDiscardRatio == 0 {
 		options.ValueLogGCDiscardRatio = 0.5
@@ -132,14 +132,12 @@ func (f *factory) Close(ctx context.Context) error {
 
 	var closeErr error
 	for _, stream := range logs {
-		if err := stream.close(); err != nil && closeErr == nil {
-			closeErr = err
-		}
+		stream.close()
 	}
 	f.gcMu.Lock()
 	storageErr := f.root.Close()
 	f.gcMu.Unlock()
-	if storageErr != nil && closeErr == nil {
+	if storageErr != nil {
 		closeErr = fmt.Errorf("teak: close storage: %w", storageErr)
 	}
 	f.mu.Lock()

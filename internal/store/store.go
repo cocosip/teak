@@ -566,43 +566,41 @@ func (s *Stream) Counts() (Counts, error) {
 	tail := s.tail
 	s.mu.Unlock()
 	counts := Counts{Tail: tail}
+	// Keys only: the count itself never needs the value, and value prefetch
+	// would load every pending payload. Only the oldest pending value is
+	// fetched, on demand, below.
+	options := badger.DefaultIteratorOptions
+	options.PrefetchValues = false
 	err := s.db.View(func(txn *badger.Txn) error {
-		for _, target := range []struct {
-			prefix []byte
-			count  *uint64
-		}{
-			{pendingPrefix(s.name), &counts.Pending},
-			{deadPrefix(s.name), &counts.DeadLetter},
-		} {
-			// Keys only: the count itself never needs the value, and value
-			// prefetch would load every pending payload. The oldest pending
-			// value is fetched on demand below.
-			options := badger.DefaultIteratorOptions
-			options.PrefetchValues = false
-			iterator := txn.NewIterator(options)
-			for iterator.Seek(target.prefix); iterator.ValidForPrefix(target.prefix); iterator.Next() {
-				*target.count++
-				if target.count == &counts.Pending && counts.OldestSeq == 0 {
-					seq, ok := parseSequence(target.prefix, iterator.Item().Key())
-					if !ok {
-						iterator.Close()
-						return ErrCorruptEnvelope
-					}
-					value, err := iterator.Item().ValueCopy(nil)
-					if err != nil {
-						iterator.Close()
-						return err
-					}
-					envelope, err := decodePending(value)
-					if err != nil {
-						iterator.Close()
-						return err
-					}
-					counts.OldestSeq = seq
-					counts.OldestTime = envelope.CreatedAt
-				}
+		pendingKeys := pendingPrefix(s.name)
+		pending := txn.NewIterator(options)
+		defer pending.Close()
+		for pending.Seek(pendingKeys); pending.ValidForPrefix(pendingKeys); pending.Next() {
+			counts.Pending++
+			if counts.Pending > 1 {
+				continue
 			}
-			iterator.Close()
+			seq, ok := parseSequence(pendingKeys, pending.Item().Key())
+			if !ok {
+				return ErrCorruptEnvelope
+			}
+			value, err := pending.Item().ValueCopy(nil)
+			if err != nil {
+				return err
+			}
+			envelope, err := decodePending(value)
+			if err != nil {
+				return err
+			}
+			counts.OldestSeq = seq
+			counts.OldestTime = envelope.CreatedAt
+		}
+
+		deadKeys := deadPrefix(s.name)
+		dead := txn.NewIterator(options)
+		defer dead.Close()
+		for dead.Seek(deadKeys); dead.ValidForPrefix(deadKeys); dead.Next() {
+			counts.DeadLetter++
 		}
 		return nil
 	})

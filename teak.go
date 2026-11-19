@@ -79,7 +79,6 @@ type Stats struct {
 	Commits            uint64
 	Retries            uint64
 	LeaseExpirations   uint64
-	DuplicateAttempts  uint64
 	BackpressureEvents uint64
 	StorageErrors      uint64
 	OldestPendingSeq   uint64

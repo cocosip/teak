@@ -148,29 +148,6 @@ func (b BackoffConfig) WithMultiplier(multiplier float64) BackoffConfig {
 	return b
 }
 
-func normalizeLogConfig(config LogConfig) LogConfig {
-	defaults := DefaultLogConfig()
-	if config.PrefetchCapacity == 0 {
-		config.PrefetchCapacity = defaults.PrefetchCapacity
-	}
-	if config.MaxInFlight == 0 {
-		config.MaxInFlight = defaults.MaxInFlight
-	}
-	if config.VisibilityTimeout == 0 {
-		config.VisibilityTimeout = defaults.VisibilityTimeout
-	}
-	if config.RetryBackoff.Initial == 0 {
-		config.RetryBackoff.Initial = defaults.RetryBackoff.Initial
-	}
-	if config.RetryBackoff.Max == 0 {
-		config.RetryBackoff.Max = defaults.RetryBackoff.Max
-	}
-	if config.RetryBackoff.Multiplier == 0 {
-		config.RetryBackoff.Multiplier = defaults.RetryBackoff.Multiplier
-	}
-	return config
-}
-
 func validateOptions(options Options) error {
 	if options.Dir == "" {
 		return fmt.Errorf("%w: directory is required", ErrInvalidOptions)

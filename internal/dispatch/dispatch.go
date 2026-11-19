@@ -55,14 +55,13 @@ type Delivery struct {
 
 // Stats reports process-local dispatcher state and counters.
 type Stats struct {
-	Ready             uint64
-	Retry             uint64
-	InFlight          uint64
-	Deliveries        uint64
-	Retries           uint64
-	LeaseExpirations  uint64
-	DuplicateAttempts uint64
-	Backpressure      uint64
+	Ready            uint64
+	Retry            uint64
+	InFlight         uint64
+	Deliveries       uint64
+	Retries          uint64
+	LeaseExpirations uint64
+	Backpressure     uint64
 }
 
 type state uint8
@@ -83,7 +82,6 @@ type queuedRecord struct {
 	record  store.Record
 	attempt uint32
 	readyAt time.Time
-	index   int
 }
 
 type flight struct {
@@ -378,8 +376,9 @@ func (d *Dispatcher) fillFresh() (bool, error) {
 		} else {
 			d.cursor = record.Seq + 1
 		}
+		// Defensive: a record already in one of the lanes must never be queued
+		// twice, even if a source returned a sequence the cursor already passed.
 		if _, tracked := d.states[record.Seq]; tracked {
-			d.stats.DuplicateAttempts++
 			continue
 		}
 		d.states[record.Seq] = stateFresh
@@ -640,14 +639,10 @@ func (h retryHeap) Less(first, second int) bool {
 
 func (h retryHeap) Swap(first, second int) {
 	h[first], h[second] = h[second], h[first]
-	h[first].index = first
-	h[second].index = second
 }
 
 func (h *retryHeap) Push(value any) {
-	item := value.(*queuedRecord)
-	item.index = len(*h)
-	*h = append(*h, item)
+	*h = append(*h, value.(*queuedRecord))
 }
 
 func (h *retryHeap) Pop() any {
@@ -655,7 +650,6 @@ func (h *retryHeap) Pop() any {
 	last := len(old) - 1
 	item := old[last]
 	old[last] = nil
-	item.index = -1
 	*h = old[:last]
 	return item
 }

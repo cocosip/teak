@@ -223,7 +223,6 @@ func (l *logStream) Stats() (Stats, error) {
 		Commits:            l.commits.Load(),
 		Retries:            local.Retries,
 		LeaseExpirations:   local.LeaseExpirations,
-		DuplicateAttempts:  local.DuplicateAttempts,
 		BackpressureEvents: local.Backpressure,
 		StorageErrors:      l.storageErrors.Load(),
 		OldestPendingSeq:   persistent.OldestSeq,
@@ -241,17 +240,18 @@ func (l *logStream) Close(ctx context.Context) error {
 	if err := checkContext(ctx); err != nil {
 		return err
 	}
-	return l.close()
+	l.close()
+	return nil
 }
 
-func (l *logStream) close() error {
+func (l *logStream) close() {
 	l.lifeMu.Lock()
 	if l.closing {
 		for l.active > 0 {
 			l.life.Wait()
 		}
 		l.lifeMu.Unlock()
-		return nil
+		return
 	}
 	l.closing = true
 	l.dispatcher.Close()
@@ -259,7 +259,6 @@ func (l *logStream) close() error {
 		l.life.Wait()
 	}
 	l.lifeMu.Unlock()
-	return nil
 }
 
 func (l *logStream) begin(ctx context.Context) error {
