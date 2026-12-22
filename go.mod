@@ -1,6 +1,6 @@
 module github.com/cocosip/teak
 
-go 1.26.0
+go 1.27.0
 
 require github.com/dgraph-io/badger/v4 v4.9.6
 
@@ -10,8 +10,8 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
-	github.com/google/flatbuffers v25.12.19+incompatible // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/google/flatbuffers v26.12.11+incompatible // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
